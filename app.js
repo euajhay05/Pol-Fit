@@ -413,7 +413,7 @@
   function openLogWeight() {
     openSheet(`<h2>Log weight</h2>
       <p class="muted">Snap a photo of your scale, or type it in.</p>
-      <input type="file" id="wPhoto" accept="image/*" capture="environment" class="hidden">
+      <input type="file" id="wPhoto" accept="image/*" class="hidden">
       <div class="btns"><button class="btn btn-lime" id="wPhotoBtn"><i class="ti ti-camera"></i>Scale photo</button></div>
       <img id="wPrev" class="preview hidden" alt="">
       <p class="muted" id="wStatus"></p>
