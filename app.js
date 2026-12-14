@@ -544,6 +544,12 @@
     const nb = e.target.closest('.nav button');
     if (nb) setTab(nb.dataset.tab);
   });
+  let syncPending = false;
+  $('syncBtn').onclick = () => {
+    syncPending = true;
+    $('syncBtn').innerHTML = '<span class="spin"></span>';
+    window.location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Pol Fit Sync');
+  };
   $('logWeightBtn').onclick = openLogWeight;
   $('settingsBtn').onclick = openSettings;
   $('loginForm').onsubmit = async (e) => {
@@ -554,7 +560,10 @@
     $('loginBtn').disabled = false;
   };
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && token && await ensureSession()) { try { await loadAll(); renderAll(); loadCoach(); } catch { /* ignore */ } }
+    if (document.visibilityState !== 'visible') return;
+    if (syncPending) { await new Promise(r => setTimeout(r, 2000)); }
+    if (token && await ensureSession()) { try { await loadAll(); renderAll(); loadCoach(); } catch { /* ignore */ } }
+    if (syncPending) { syncPending = false; $('syncBtn').innerHTML = '<i class="ti ti-refresh"></i>'; }
   });
 
   (async () => { if (await ensureSession()) showApp(); else showLogin(); })();
