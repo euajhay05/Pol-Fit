@@ -509,6 +509,7 @@
         S.profile = (await r.json())[0]; closeSheet(); renderAll();
       };
       $('sCode').onclick = async () => {
+        if (S.profile.sync_code_hash && !confirm('Make a new sync code? Your old code will stop working, and you will need to paste the new one into your Shortcut.')) return;
         const code = randomCode();
         const r = await api(`polfit_profile?user_id=eq.${uid()}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ sync_code_hash: await sha256Hex(code) }) });
         if (!r.ok) { $('codeBox').innerHTML = '<p class="err">Could not make it. Try again.</p>'; return; }
