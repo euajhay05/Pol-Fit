@@ -264,7 +264,7 @@
   function renderCoach() {
     const el = $('coachCard');
     if (!el) return;
-    const n = S.notes.find((x) => x.kind === 'daily' && x.day === today());
+    const n = S.notes.find((x) => x.kind === 'daily' && x.day === today() && (x.body || '').trim());
     const timeTxt = n ? new Date(n.created_at).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : '';
     let body;
     if (n) body = esc(n.body);
@@ -275,7 +275,7 @@
   }
 
   async function loadCoach() {
-    if (S.notes.find((x) => x.kind === 'daily' && x.day === today())) return;
+    if (S.notes.find((x) => x.kind === 'daily' && x.day === today() && (x.body || '').trim())) return;
     if (!S.days.length && !S.weighs.length) return;
     coachLoading = true; renderCoach();
     try {
@@ -283,7 +283,7 @@
       if (j.note) S.notes.unshift({ kind: 'daily', day: today(), body: j.note, created_at: new Date().toISOString() });
     } catch (e) { console.warn(e); }
     coachLoading = false; renderCoach();
-    if (dow(today()) === 0 && !S.notes.find((x) => x.kind === 'weekly' && x.day === today())) {
+    if (dow(today()) === 0 && !S.notes.find((x) => x.kind === 'weekly' && x.day === today() && (x.body || '').trim())) {
       try {
         const j = await fn('coach', { kind: 'weekly' });
         if (j.note) S.notes.unshift({ kind: 'weekly', day: today(), body: j.note, created_at: new Date().toISOString() });
