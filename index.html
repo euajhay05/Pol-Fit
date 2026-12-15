@@ -113,6 +113,14 @@
   .srow:active{background:var(--card2)}
   .sval{display:inline-flex;align-items:center;gap:6px;color:var(--lime);font-weight:600}
   .sval i{color:var(--dim);font-size:17px}
+  .shead{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+  .shead h2{margin:0}
+  .round.sm{width:36px;height:36px;font-size:18px}
+  .slab{display:inline-flex;align-items:center;gap:12px}
+  .slab i{width:32px;height:32px;border-radius:50%;background:var(--card2);color:var(--lime);display:inline-flex;align-items:center;justify-content:center;font-size:17px}
+  .srow.sout{color:var(--red)}
+  .srow.sout .slab i{color:var(--red)}
+  #syncBtn.spinning i{animation:sp .8s linear infinite}
   .grab{width:38px;height:4px;border-radius:2px;background:var(--track);margin:0 auto 14px}
 </style>
 </head>
@@ -132,17 +140,19 @@
   <div class="wrap">
     <div class="top">
       <div><p class="muted" id="todayLabel"></p><h1 id="pageTitle">Hi Pol</h1><p class="muted" id="subLine" style="margin-top:3px"></p></div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
       <div style="display:flex;gap:8px">
         <button class="round" id="syncBtn" aria-label="Sync now" style="color:var(--lime)"><i class="ti ti-refresh"></i></button>
         <button class="round" id="settingsBtn" aria-label="Settings"><i class="ti ti-settings"></i></button>
         <button class="round lime-bg" id="logWeightBtn" aria-label="Log weight"><i class="ti ti-plus"></i></button>
+      </div>
+      <p class="muted" id="syncInfo" style="font-size:11px;margin:0"></p>
       </div>
     </div>
     <div id="alerts"></div>
     <section id="tabHome"></section>
     <section id="tabWeek" class="hidden"></section>
     <section id="tabWeight" class="hidden"></section>
-    <p class="muted" style="text-align:center;margin-top:16px" id="syncInfo"></p>
   </div>
   <nav class="nav"><div class="in">
     <button data-tab="Home" class="on"><i class="ti ti-home"></i>Home</button>
@@ -153,6 +163,6 @@
 </div>
 
 <div id="sheetRoot"></div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

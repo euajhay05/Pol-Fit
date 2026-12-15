@@ -517,12 +517,12 @@
   }
 
   const GOAL_FIELDS = [
-    { k: 'kcal_goal', label: 'Calories per day', unit: 'kcal', type: 'number', mode: 'numeric', step: '1', int: true },
-    { k: 'protein_goal', label: 'Protein per day', unit: 'g', type: 'number', mode: 'numeric', step: '1', int: true },
-    { k: 'goal_kg', label: 'Goal weight', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
-    { k: 'goal_date', label: 'Goal date', type: 'date' },
-    { k: 'final_goal_kg', label: 'Final goal', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
-    { k: 'runs_per_week', label: 'Runs per week', type: 'number', mode: 'numeric', step: '1', int: true },
+    { k: 'kcal_goal', icon: 'flame', label: 'Calories per day', unit: 'kcal', type: 'number', mode: 'numeric', step: '1', int: true },
+    { k: 'protein_goal', icon: 'meat', label: 'Protein per day', unit: 'g', type: 'number', mode: 'numeric', step: '1', int: true },
+    { k: 'goal_kg', icon: 'scale', label: 'Goal weight', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
+    { k: 'goal_date', icon: 'calendar', label: 'Goal date', type: 'date' },
+    { k: 'final_goal_kg', icon: 'flag', label: 'Final goal', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
+    { k: 'runs_per_week', icon: 'run', label: 'Runs per week', type: 'number', mode: 'numeric', step: '1', int: true },
   ];
   function longDay(ymd) { if (!ymd) return ''; const [y, m, d] = ymd.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; }
   function showVal(f, v) {
@@ -534,14 +534,14 @@
 
   function openSettings() {
     const p = S.profile;
-    const rows = GOAL_FIELDS.map((f) => `<button class="srow" data-k="${f.k}"><span>${f.label}</span><span class="sval">${esc(showVal(f, p[f.k]))}<i class="ti ti-chevron-right"></i></span></button>`).join('');
-    openSheet(`<h2>Settings</h2>
+    const rows = GOAL_FIELDS.map((f) => `<button class="srow" data-k="${f.k}"><span class="slab"><i class="ti ti-${f.icon}"></i>${f.label}</span><span class="sval">${esc(showVal(f, p[f.k]))}<i class="ti ti-chevron-right"></i></span></button>`).join('');
+    openSheet(`<div class="shead"><button class="round sm" id="sBack" aria-label="Back"><i class="ti ti-arrow-left"></i></button><h2>Settings</h2></div>
       <p class="muted slabel">Goals</p>
       <div class="sgroup">${rows}</div>
       <p class="muted slabel">Health sync</p>
-      <div class="sgroup"><button class="srow" id="sSync"><span>Sync code</span><span class="sval">${p.sync_code_hash ? 'Set up' : 'Not set'}<i class="ti ti-chevron-right"></i></span></button></div>
-      <div class="btns" style="margin-top:20px"><button class="btn" id="sOut"><i class="ti ti-logout"></i>Sign out</button><button class="btn" id="sClose">Close</button></div>`, () => {
-      $('sClose').onclick = closeSheet;
+      <div class="sgroup"><button class="srow" id="sSync"><span class="slab"><i class="ti ti-key"></i>Sync code</span><span class="sval">${p.sync_code_hash ? 'Set up' : 'Not set'}<i class="ti ti-chevron-right"></i></span></button></div>
+      <div class="sgroup" style="margin-top:20px"><button class="srow sout" id="sOut"><span class="slab"><i class="ti ti-logout"></i>Sign out</span></button></div>`, () => {
+      $('sBack').onclick = closeSheet;
       $('sOut').onclick = () => { clearSession(); closeSheet(); showLogin(); };
       $('sSync').onclick = openSyncCode;
       document.querySelectorAll('.srow[data-k]').forEach((b) => { b.onclick = () => openEditGoal(b.dataset.k); });
@@ -554,11 +554,11 @@
     const input = f.type === 'date'
       ? `<input id="eVal" type="date" value="${esc(v)}">`
       : `<input id="eVal" type="number" inputmode="${f.mode}" step="${f.step}" value="${esc(v)}">`;
-    openSheet(`<div class="grab"></div><h2>${f.label}</h2>
+    openSheet(`<div class="shead"><button class="round sm" id="eBack" aria-label="Back"><i class="ti ti-arrow-left"></i></button><h2>${f.label}</h2></div>
       <label class="field"><span>${f.unit ? 'In ' + f.unit : (f.type === 'date' ? 'Pick a date' : 'Number')}</span>${input}</label>
       <div class="err" id="eErr"></div>
-      <div class="btns"><button class="btn" id="eCancel">Cancel</button><button class="btn btn-lime" id="eSave">Save</button></div>`, () => {
-      $('eCancel').onclick = openSettings;
+      <div class="btns"><button class="btn btn-lime" id="eSave">Save</button></div>`, () => {
+      $('eBack').onclick = openSettings;
       $('eSave').onclick = async () => {
         let val = $('eVal').value;
         if (f.type === 'number') {
@@ -576,10 +576,10 @@
 
   function openSyncCode() {
     const p = S.profile;
-    openSheet(`<div class="grab"></div><h2>Sync code</h2>
+    openSheet(`<div class="shead"><button class="round sm" id="cBack" aria-label="Back"><i class="ti ti-arrow-left"></i></button><h2>Sync code</h2></div>
       <p class="muted">${p.sync_code_hash ? 'Your iPhone Shortcut uses a sync code that is already set up. Making a new one stops the old one, and you would need to paste the new one into your Shortcut.' : 'No sync code yet. Make one, then paste it into your iPhone Shortcut.'}</p>
       <div id="codeBox"></div>
-      <div class="btns"><button class="btn" id="cBack">Back</button><button class="btn" id="sCode"><i class="ti ti-key"></i>${p.sync_code_hash ? 'Make a new code' : 'Make sync code'}</button></div>`, () => {
+      <div class="btns"><button class="btn" id="sCode"><i class="ti ti-key"></i>${p.sync_code_hash ? 'Make a new code' : 'Make sync code'}</button></div>`, () => {
       $('cBack').onclick = openSettings;
       $('sCode').onclick = async () => {
         if (S.profile.sync_code_hash && !confirm('Make a new sync code? Your old code will stop working, and you will need to paste the new one into your Shortcut.')) return;
@@ -619,11 +619,17 @@
     const nb = e.target.closest('.nav button');
     if (nb) setTab(nb.dataset.tab);
   });
-  let syncPending = false;
-  $('syncBtn').onclick = () => {
-    syncPending = true;
-    $('syncBtn').innerHTML = '<span class="spin"></span>';
-    window.location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Pol Fit Sync');
+  let syncPending = false, refreshing = false;
+  $('syncBtn').onclick = async () => {
+    if (refreshing) return;
+    refreshing = true;
+    $('syncBtn').classList.add('spinning');
+    const t0 = Date.now();
+    try { if (await ensureSession()) { await loadAll(); renderAll(); loadCoach(); } } catch { /* ignore */ }
+    const left = 900 - (Date.now() - t0);
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
+    $('syncBtn').classList.remove('spinning');
+    refreshing = false;
   };
   $('logWeightBtn').onclick = openLogWeight;
   $('settingsBtn').onclick = openSettings;
