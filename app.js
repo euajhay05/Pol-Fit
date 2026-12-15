@@ -74,7 +74,7 @@
   }
 
   /* ---------- state ---------- */
-  const S = { profile: null, days: [], runs: [], weighs: [], notes: [] };
+  const S = { profile: null, days: [], runs: [], weighs: [], notes: [], photo: {} };
 
   async function loadAll() {
     const me = uid();
@@ -95,6 +95,20 @@
     S.runs = Array.isArray(r) ? r : [];
     S.weighs = Array.isArray(w) ? w : [];
     S.notes = Array.isArray(n) ? n : [];
+    loadPhotos();
+  }
+
+  /* scale photos live in the private polfit-scale folder; signed links last 6 hours */
+  async function loadPhotos() {
+    const paths = S.weighs.map((x) => x.photo_path).filter((x) => x && !S.photo[x]);
+    if (!paths.length) return;
+    try {
+      const r = await api(`${SUPABASE_URL}/storage/v1/object/sign/polfit-scale`, { method: 'POST', body: JSON.stringify({ expiresIn: 21600, paths }) });
+      const j = await r.json();
+      if (!Array.isArray(j)) return;
+      j.forEach((x) => { if (x && x.signedURL) S.photo[x.path] = x.signedURL.startsWith('http') ? x.signedURL : `${SUPABASE_URL}/storage/v1${x.signedURL}`; });
+      renderWeightTab();
+    } catch (e) { /* thumbnails stay as icons */ }
   }
 
   /* ---------- derived ---------- */
@@ -366,9 +380,16 @@
         <button class="btn btn-lime" data-act="log"><i class="ti ti-camera"></i>Log first weigh in</button></div>`;
       return;
     }
-    const list = [...S.weighs].reverse().slice(0, 8).map((x) => `<div class="item"><div class="ic"><i class="ti ti-${x.source === 'photo' ? 'camera' : 'scale'}"></i></div>
-      <div style="flex:1"><p style="font-size:14px;font-weight:600">${esc(niceDay(x.day))}</p><p class="muted">${x.source === 'photo' ? 'Scale photo' : x.source === 'health' ? 'Apple Health' : 'Typed'}</p></div>
-      <p class="num" style="font-size:18px;font-weight:700">${fmt(x.kg, 1)} kg</p></div>`).join('');
+    const list = [...S.weighs].reverse().slice(0, 8).map((x) => {
+      const src = x.photo_path && S.photo[x.photo_path];
+      const ic = src
+        ? `<button class="thumb" data-act="photo" data-id="${esc(String(x.id))}" aria-label="View scale photo"><img src="${esc(src)}" alt=""></button>`
+        : `<div class="ic"><i class="ti ti-${x.photo_path || x.source === 'photo' ? 'camera' : 'scale'}"></i></div>`;
+      const sub = src ? 'Scale photo, tap to view' : x.photo_path || x.source === 'photo' ? 'Scale photo' : x.source === 'health' ? 'Apple Health' : 'Typed';
+      return `<div class="item">${ic}
+      <div style="flex:1"><p style="font-size:14px;font-weight:600">${esc(niceDay(x.day))}</p><p class="muted">${sub}</p></div>
+      <p class="num" style="font-size:18px;font-weight:700">${fmt(x.kg, 1)} kg</p></div>`;
+    }).join('');
     $('tabWeight').innerHTML = `
       <div class="card">
         <div class="rowb"><p class="muted">Latest, ${esc(niceDay(w.last.day))}</p>${w.tag}</div>
@@ -410,6 +431,15 @@
   }
   function closeSheet() { $('sheetRoot').innerHTML = ''; }
 
+  function openPhoto(id) {
+    const x = S.weighs.find((w) => String(w.id) === String(id));
+    const src = x && x.photo_path && S.photo[x.photo_path];
+    if (!src) return;
+    openSheet(`<img class="photo-full" src="${esc(src)}" alt="Scale photo">
+      <div class="rowb" style="margin-top:12px"><div><p style="font-size:14px;font-weight:600">${esc(niceDay(x.day))}</p><p class="muted">Read ${fmt(x.kg, 1)} kg</p></div>
+      <button class="btn" id="pClose">Close</button></div>`, () => { $('pClose').onclick = closeSheet; });
+  }
+
   function openLogWeight() {
     openSheet(`<h2>Log weight</h2>
       <p class="muted">Snap a photo of your scale, or type it in.</p>
@@ -421,7 +451,7 @@
       <label class="field"><span>Date</span><input id="wDay" type="date" value="${today()}" max="${today()}"></label>
       <div class="err" id="wErr"></div>
       <div class="btns"><button class="btn btn-lime" id="wSave">Save</button><button class="btn" id="wCancel">Cancel</button></div>`, () => {
-      let source = 'typed';
+      let source = 'typed', photoB64 = null;
       $('wCancel').onclick = closeSheet;
       $('wPhotoBtn').onclick = () => $('wPhoto').click();
       $('wPhoto').onchange = async (e) => {
@@ -431,7 +461,7 @@
         $('wStatus').innerHTML = '<span class="spin"></span> Reading your scale...';
         try {
           const { b64, url } = await shrink(f);
-          $('wPrev').src = url; $('wPrev').classList.remove('hidden');
+          $('wPrev').src = url; $('wPrev').classList.remove('hidden'); photoB64 = b64;
           const j = await fn('scale', { image_base64: b64, media_type: 'image/jpeg' });
           if (j.kg) { $('wKg').value = j.kg; source = 'photo'; $('wStatus').textContent = `Read ${fmt(j.kg, 1)} kg. Check it before you save.`; }
           else $('wStatus').textContent = 'Could not read the number. Type it in instead.';
@@ -441,11 +471,21 @@
         const kg = Number($('wKg').value), day = $('wDay').value || today();
         if (!(kg >= 30 && kg <= 250)) { $('wErr').textContent = 'Enter your weight in kg.'; return; }
         $('wSave').disabled = true;
-        const r = await api('polfit_weigh_ins', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ user_id: uid(), day, kg: Math.round(kg * 10) / 10, source }) });
+        let photo_path = null;
+        if (photoB64) {
+          $('wStatus').innerHTML = '<span class="spin"></span> Saving your photo...';
+          try {
+            const path = `${uid()}/${day}-${Date.now()}.jpg`;
+            const blob = await (await fetch('data:image/jpeg;base64,' + photoB64)).blob();
+            const up = await api(`${SUPABASE_URL}/storage/v1/object/polfit-scale/${path}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+            if (up.ok) photo_path = path;
+          } catch (e) { photo_path = null; }
+        }
+        const r = await api('polfit_weigh_ins', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ user_id: uid(), day, kg: Math.round(kg * 10) / 10, source, photo_path }) });
         if (!r.ok) { $('wSave').disabled = false; $('wErr').textContent = 'Not saved. Try again.'; return; }
         const row = (await r.json())[0];
         S.weighs.push(row); S.weighs.sort((a, b) => a.day < b.day ? -1 : 1);
-        closeSheet(); renderAll();
+        closeSheet(); renderAll(); loadPhotos();
       };
     });
   }
@@ -542,6 +582,7 @@
     const a = e.target.closest('[data-act]');
     if (a && a.dataset.act === 'settings') openSettings();
     if (a && a.dataset.act === 'log') openLogWeight();
+    if (a && a.dataset.act === 'photo') openPhoto(a.dataset.id);
     const nb = e.target.closest('.nav button');
     if (nb) setTab(nb.dataset.tab);
   });
