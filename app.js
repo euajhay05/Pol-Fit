@@ -307,8 +307,8 @@
       <div class="g2">
         ${tile('shoe', fmt(Number(r.steps) || 0), 'steps', diffSpan(Number(r.steps), Number(y.steps), stepDiff))}
         ${tile('moon', r.sleep_min ? sleepTxt(r.sleep_min) : '0', 'sleep', diffSpan(Number(r.sleep_min), Number(y.sleep_min), minDiff))}
-        ${tile('flame', fmt(Number(r.active_kcal) || 0), 'kcal burned')}
-        ${tile('map-pin', `${fmt(Number(r.walk_run_km) || 0, 1)} km`, 'walked')}
+        ${tile('flame', r.active_kcal != null ? fmt(Number(r.active_kcal)) : '<span class="dim hs">No data yet</span>', 'kcal burned')}
+        ${tile('map-pin', r.walk_run_km != null ? `${fmt(Number(r.walk_run_km), 1)} km` : '<span class="dim hs">No data yet</span>', 'walked')}
       </div>
       <div class="card coach" id="coachCard"></div>`;
   }
