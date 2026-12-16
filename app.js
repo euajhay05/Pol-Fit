@@ -131,7 +131,10 @@
     ['Home', 'Week', 'Weight'].forEach((k) => $('tab' + k).classList.toggle('hidden', k !== t));
     document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     $('pageTitle').textContent = TITLES[t];
-    $('subLine').textContent = t === 'Home' ? subLine() : '';
+    $('todayLabel').textContent = niceDay(today());
+    $('subLine').textContent = '';
+    $('goalBtn').classList.toggle('hidden', t !== 'Home');
+    if (t === 'Home') renderHome();
     window.scrollTo(0, 0);
   }
 
@@ -145,7 +148,7 @@
 
   function renderAll() {
     $('todayLabel').textContent = niceDay(today());
-    $('subLine').textContent = tab === 'Home' ? subLine() : '';
+    $('subLine').textContent = '';
     renderAlerts(); renderHome(); renderWeek(); renderWeightTab();
     const ls = S.profile && S.profile.last_sync_at;
     $('syncInfo').textContent = ls ? `Last sync ${new Date(ls).toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
@@ -223,55 +226,177 @@
   }
   const sleepTxt = (min) => `${Math.floor(min / 60)}h ${Math.round(min % 60)}m`;
 
+  /* ---------- Home: Day / Week / Month ---------- */
+  let view = 'Day';
+  const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+  const vals = (rows, k) => rows.map((d) => d[k]).filter((x) => x !== null && x !== undefined && Number(x) > 0).map(Number);
+  const avgOf = (rows, k) => { const v = vals(rows, k); return v.length ? sum(v) / v.length : null; };
+  const runKmGoal = () => Number(S.profile && S.profile.run_km_week) || 20;
+  const runsOn = (ymd) => S.runs.filter((r) => r.day === ymd);
+  const kmBetween = (a, b) => sum(S.runs.filter((r) => r.day >= a && r.day <= b).map((r) => Number(r.km) || 0));
+  const shortDate = (ymd) => `${MONTHS[Number(ymd.slice(5, 7)) - 1]} ${Number(ymd.slice(8))}`;
+  const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function paceTxt(min, km) { if (!(min > 0 && km > 0)) return ''; const s = Math.round((min * 60) / km); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} /km`; }
+  function stepDiff(d) { const a = Math.abs(d); return a >= 1000 ? `${fmt(a / 1000, 1)}K` : fmt(a); }
+  function minDiff(d) { const a = Math.abs(Math.round(d)); return a >= 60 ? `${Math.floor(a / 60)}h ${a % 60}m` : `${a}m`; }
+  const arrow = (up, good) => `<i class="ti ti-arrow-${up ? 'up' : 'down'}-right ${good ? 'lime' : 'red'} harr"></i>`;
+  function diffSpan(cur, prev, f) {
+    if (!(cur > 0) || !(prev > 0)) return '';
+    const d = cur - prev;
+    if (Math.abs(d) < 1) return '';
+    return ` <span class="${d >= 0 ? 'lime' : 'red'}">${arrow(d >= 0, d >= 0)}${esc(f(d))}</span>`;
+  }
+  function weekBars(values, opts = {}) {
+    const max = Math.max(...values, opts.min || 0.0001);
+    return values.map((v, i) => {
+      const h = v > 0 ? Math.max(8, (v / max) * 100) : 6;
+      const cls = v > 0 ? (opts.cls ? opts.cls(v, i) : 'l') : '';
+      return `<div class="${cls}" style="height:${h.toFixed(0)}%"${opts.title ? ` title="${esc(opts.title(v, i))}"` : ''}></div>`;
+    }).join('');
+  }
+  const blabels = (arr) => `<div class="hb-lb">${arr.map((l) => `<span>${esc(l)}</span>`).join('')}</div>`;
+  function tile(icon, big, label, extra = '') {
+    return `<div class="card ht">${icon ? `<span class="hic"><i class="ti ti-${icon}"></i></span>` : ''}<p class="num htv">${big}</p><p class="muted">${label}${extra}</p></div>`;
+  }
+
   function renderHome() {
-    const p = S.profile, w = weightInfo(), y = addDays(today(), -1), yr = dayRow(y);
-    const longest = longestThisMonth();
-    const leftTxt = w.left > 0 ? `${w.left} days left` : 'Goal date passed';
-
-    const hero = w.last
-      ? `<div class="rowb" style="align-items:flex-start"><div><p style="font-size:13px">Weight now</p><p class="kg num">${fmt(w.last.kg, 1)}<small> kg</small></p></div><div class="ico"><i class="ti ti-scale"></i></div></div>
-         <p style="margin-top:8px;font-size:13px">Goal ${fmt(w.activeGoal, 0)} kg by ${goalDateTxt(w.goalDate)}</p>
-         <p style="margin-top:2px;font-size:13px">${esc(w.detail || leftTxt)}</p>`
-      : `<div class="rowb" style="align-items:flex-start"><div><p style="font-size:13px">Weight now</p><p class="kg num">Not yet</p></div><div class="ico"><i class="ti ti-scale"></i></div></div>
-         <p style="margin-top:8px;font-size:13px">Goal ${fmt(w.goal, 0)} kg by ${goalDateTxt(w.goalDate)}</p>
-         <p style="margin-top:2px;font-size:13px">Log your first weigh in to start.</p>`;
-
-    let kcalV = '', kcalSub = 'no data', kcalCls = '';
-    if (yr && yr.kcal_eaten !== null) {
-      kcalV = fmt(yr.kcal_eaten);
-      const diff = yr.kcal_eaten - p.kcal_goal;
-      kcalSub = diff > 0 ? `${fmt(diff)} over` : `${fmt(-diff)} under`;
-      kcalCls = diff > 100 ? 'red' : 'lime';
-    }
-    let protV = '', protSub = 'no data', protCls = '';
-    if (yr && yr.protein_g !== null) {
-      protV = fmt(yr.protein_g);
-      const short = p.protein_goal - yr.protein_g;
-      protSub = short > 0 ? `${fmt(short)} g short` : 'goal hit';
-      protCls = short > 0 ? 'amber' : 'lime';
-    }
-    const sr = [...S.days].reverse().find((d) => d.sleep_min) || null;
-
+    const t = today();
+    let head, body;
+    if (view === 'Week') { const ws = weekStart(t); head = [`${shortDate(ws)} to ${shortDate(addDays(ws, 6))}`, 'This week']; body = homeWeek(); }
+    else if (view === 'Month') { head = [MONTH_LONG[Number(t.slice(5, 7)) - 1], 'This month']; body = homeMonth(); }
+    else { head = [niceDay(t), 'Today']; body = homeDay(); }
+    if (tab === 'Home') { $('todayLabel').textContent = head[0]; $('pageTitle').textContent = head[1]; }
     $('tabHome').innerHTML = `
-      <div class="hero-row">
-        <div class="hero">${hero}<button class="pillbtn" data-act="log">Log weight <i class="ti ti-arrow-right"></i></button></div>
-        <div class="side"><div><p class="muted">Road to</p><p class="big num">10K</p></div>
-          <div><p class="num" style="margin:0;font-size:18px;font-weight:700">${fmt(longest, 1)} <span class="dim" style="font-size:13px">/ 10 km</span></p>
-          <div class="bar"><div style="width:${Math.min(100, longest * 10).toFixed(0)}%"></div></div>
-          <p class="muted" style="margin-top:6px">Longest run this month</p></div></div>
-      </div>
+      <div class="seg" role="tablist">${['Day', 'Week', 'Month'].map((v) => `<button role="tab" data-view="${v}" class="${v === view ? 'on' : ''}" aria-selected="${v === view}">${v}</button>`).join('')}</div>
+      ${body}`;
+    if (view === 'Day') renderCoach();
+  }
+
+  function homeDay() {
+    const p = S.profile, t = today(), r = dayRow(t) || {}, y = dayRow(addDays(t, -1)) || {};
+    const eaten = Number(r.kcal_eaten) || 0, goal = Number(p.kcal_goal) || 0;
+    const left = goal - eaten, over = left < 0;
+    const pct = goal ? Math.min(100, (eaten / goal) * 100) : 0;
+    const c = 2 * Math.PI * 44, off = (c * (1 - pct / 100)).toFixed(1);
+    const prot = Number(r.protein_g) || 0, pg = Number(p.protein_goal) || 0;
+    const ring = `<svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="${fmt(Math.abs(left))} kcal ${over ? 'over' : 'left'}">
+      <circle cx="56" cy="56" r="44" fill="none" stroke="var(--track)" stroke-width="11"/>
+      <circle cx="56" cy="56" r="44" fill="none" stroke="${over ? 'var(--red)' : 'var(--lime)'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off}" transform="rotate(-90 56 56)"/>
+      <text x="56" y="58" text-anchor="middle" style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700;fill:#fff">${fmt(Math.abs(left))}</text>
+      <text x="56" y="76" text-anchor="middle" style="font-size:11px;fill:var(--dim)">kcal ${over ? 'over' : 'left'}</text></svg>`;
+
+    const runs = runsOn(t), km = sum(runs.map((x) => Number(x.km) || 0)), mins = sum(runs.map((x) => Number(x.minutes) || 0));
+    const ws = weekStart(t), wkKm = kmBetween(ws, t), rg = runKmGoal();
+    const runTop = km > 0
+      ? `<div style="flex:1"><p class="muted">Run today</p><p class="num hv">${fmt(km, 1)} km</p></div>
+         <div style="text-align:right">${mins ? `<p class="muted">${fmt(mins)} min</p>` : ''}<p class="muted">${esc(paceTxt(mins, km))}</p></div>`
+      : `<div style="flex:1"><p class="muted">Run today</p><p class="num hv">No run yet</p></div>`;
+
+    return `
+      <div class="card" style="display:flex;align-items:center;gap:16px">${ring}
+        <div style="flex:1;min-width:0">
+          <p class="muted">Eaten</p><p class="num hv">${fmt(eaten)} <span class="dim hs">/ ${fmt(goal)}</span></p>
+          <p class="muted" style="margin-top:8px">Protein</p><p class="num hv">${fmt(prot)} g <span class="dim hs">/ ${fmt(pg)}</span></p>
+          <div class="bar"><div style="width:${pg ? Math.min(100, (prot / pg) * 100).toFixed(0) : 0}%"></div></div>
+        </div></div>
       <div class="card">
-        <div class="rowb"><h3>Goal progress</h3>${w.tag}</div>
-        ${gauge(w.pct, `${Math.round(w.pct)}%`, w.left > 0 ? `${w.left} days to ${goalDateTxt(w.goalDate)}` : 'goal date passed')}
-        <div class="t3" style="margin-top:6px">
-          <div class="st"><i class="ti ti-flame"></i><p class="muted">Calories</p><b>${kcalV || '0'}</b><span class="muted ${kcalCls}">${esc(kcalSub)}</span></div>
-          <div class="st sep"><i class="ti ti-meat"></i><p class="muted">Protein</p><b>${protV ? protV + 'g' : '0'}</b><span class="muted ${protCls}">${esc(protSub)}</span></div>
-          <div class="st"><i class="ti ti-moon"></i><p class="muted">Sleep</p><b>${sr ? sleepTxt(sr.sleep_min) : '0'}</b><span class="muted">${sr ? 'last night' : 'no data'}</span></div>
-        </div>
-        <p class="muted" style="text-align:center;margin-top:10px">Calories and protein are from yesterday</p>
+        <div class="rowb" style="gap:12px"><span class="hic"><i class="ti ti-run"></i></span>${runTop}</div>
+        <div class="rowb" style="margin-top:12px"><span class="muted">This week</span><span class="num" style="font-weight:700">${fmt(wkKm, 1)} <span class="dim hs">/ ${fmt(rg, rg % 1 ? 1 : 0)} km</span></span></div>
+        <div class="bar"><div style="width:${Math.min(100, (wkKm / rg) * 100).toFixed(0)}%"></div></div>
+      </div>
+      <div class="g2">
+        ${tile('shoe', fmt(Number(r.steps) || 0), 'steps', diffSpan(Number(r.steps), Number(y.steps), stepDiff))}
+        ${tile('moon', r.sleep_min ? sleepTxt(r.sleep_min) : '0', 'sleep', diffSpan(Number(r.sleep_min), Number(y.sleep_min), minDiff))}
+        ${tile('flame', fmt(Number(r.active_kcal) || 0), 'kcal burned')}
+        ${tile('map-pin', `${fmt(Number(r.walk_run_km) || 0, 1)} km`, 'walked')}
       </div>
       <div class="card coach" id="coachCard"></div>`;
-    renderCoach();
+  }
+
+  function homeWeek() {
+    const p = S.profile, t = today(), ws = weekStart(t), we = addDays(ws, 6), rg = runKmGoal();
+    const days = [...Array(7)].map((_, i) => addDays(ws, i));
+    const runKm = days.map((d) => sum(runsOn(d).map((x) => Number(x.km) || 0)));
+    const wkKm = sum(runKm), idx = days.indexOf(t), daysLeft = 7 - idx;
+    const leftKm = Math.max(0, rg - wkKm);
+    const runNote = leftKm <= 0 ? 'Weekly goal hit. Nice.' : `${fmt(leftKm, 1)} km left, ${daysLeft} day${daysLeft > 1 ? 's' : ''} to go`;
+    const steps = days.map((d) => (d <= t && dayRow(d) ? Number(dayRow(d).steps) || 0 : 0));
+    const rows = S.days.filter((d) => d.day >= ws && d.day <= t);
+    const aSteps = avgOf(rows, 'steps'), aEat = avgOf(rows, 'kcal_eaten'), aSleep = avgOf(rows, 'sleep_min');
+    const protRows = rows.filter((d) => Number(d.protein_g) > 0);
+    const hit = protRows.filter((d) => Number(d.protein_g) >= Number(p.protein_goal)).length;
+    const wsr = weightSeries(), before = [...wsr].reverse().find((w) => w.day < ws), inWk = wsr.filter((w) => w.day >= ws && w.day <= we);
+    let wTxt = '<span class="dim">No data</span>';
+    if (inWk.length && (before || inWk.length > 1)) {
+      const base = before ? before.kg : inWk[0].kg, ch = inWk[inWk.length - 1].kg - base;
+      wTxt = `<span class="${ch <= 0 ? 'lime' : 'red'}">${arrow(ch > 0, ch <= 0)}${fmt(Math.abs(ch), 1)} kg</span>`;
+    }
+    const L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return `
+      <div class="card">
+        <div class="rowb"><span class="muted">Run</span><span class="num hv">${fmt(wkKm, 1)} <span class="dim hs">/ ${fmt(rg, rg % 1 ? 1 : 0)} km</span></span></div>
+        <div class="hb" style="height:84px">${weekBars(runKm, { title: (v, i) => `${niceDay(days[i])}: ${fmt(v, 1)} km` })}</div>
+        ${blabels(L)}
+        <p class="muted" style="margin-top:8px">${esc(runNote)}</p>
+      </div>
+      <div class="card">
+        <div class="rowb"><span class="muted">Steps</span><span class="num hv">${aSteps !== null ? fmt(aSteps) : '0'} <span class="dim hs">avg</span></span></div>
+        <div class="hb" style="height:60px">${weekBars(steps, { cls: () => 'ls', title: (v, i) => `${niceDay(days[i])}: ${fmt(v)} steps` })}</div>
+        ${blabels(L)}
+      </div>
+      <div class="g2">
+        ${tile('', aEat !== null ? fmt(aEat) : '0', 'avg kcal eaten')}
+        ${tile('', protRows.length ? `${hit} of ${protRows.length}` : '0', 'days protein hit')}
+        ${tile('', aSleep !== null ? sleepTxt(aSleep) : '0', 'avg sleep')}
+        ${tile('', wTxt, 'weight this week')}
+      </div>`;
+  }
+
+  function homeMonth() {
+    const t = today(), m = t.slice(0, 7), first = `${m}-01`, rg = runKmGoal();
+    const rows = S.days.filter((d) => d.day.startsWith(m));
+    const wsr = weightSeries(), pts = wsr.filter((w) => w.day.startsWith(m)), before = [...wsr].reverse().find((w) => w.day < first);
+    let wCard;
+    const line = before ? [before, ...pts] : pts;
+    if (pts.length && line.length > 1) {
+      const ch = line[line.length - 1].kg - line[0].kg;
+      const W = 300, H = 70, pad = 6, kgs = line.map((x) => x.kg), mx = Math.max(...kgs) + 0.2, mn = Math.min(...kgs) - 0.2;
+      const xs = (i) => pad + (W - pad * 2) * (i / (line.length - 1)), ys = (kg) => pad + (H - pad * 2) * ((mx - kg) / (mx - mn));
+      const ptsTxt = line.map((x, i) => `${xs(i).toFixed(1)},${ys(x.kg).toFixed(1)}`).join(' '), lst = line.length - 1;
+      wCard = `<div class="rowb"><span class="muted">Weight</span><span class="num hv ${ch <= 0 ? 'lime' : 'red'}">${arrow(ch > 0, ch <= 0)}${fmt(Math.abs(ch), 1)} kg</span></div>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" style="margin-top:8px" role="img" aria-label="Weight this month">
+          <polyline points="${ptsTxt}" fill="none" stroke="var(--lime)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <circle cx="${xs(lst).toFixed(1)}" cy="${ys(line[lst].kg).toFixed(1)}" r="4" fill="var(--lime)"/></svg>
+        <div class="rowb muted" style="margin-top:4px"><span>${fmt(line[0].kg, 1)} kg</span><span>${fmt(line[lst].kg, 1)} kg now</span></div>`;
+    } else {
+      wCard = `<div class="rowb"><span class="muted">Weight</span><span class="num hv">${pts.length ? fmt(pts[0].kg, 1) + ' kg' : '<span class="dim">No data</span>'}</span></div>
+        <p class="muted" style="margin-top:8px">Log your weight a couple of times this month to see the line.</p>`;
+    }
+    const weeks = [];
+    for (let w = weekStart(first); w <= t; w = addDays(w, 7)) weeks.push(w);
+    const wkKm = weeks.map((w) => kmBetween(w, addDays(w, 6)));
+    const monthKm = sum(S.runs.filter((r) => r.day.startsWith(m)).map((r) => Number(r.km) || 0));
+    const doneWeeks = weeks.filter((w) => addDays(w, 6) < t).length;
+    const hitN = wkKm.filter((k) => k >= rg).length;
+    const counted = Math.max(doneWeeks, hitN);
+    const best = rows.reduce((a, d) => (Number(d.steps) > (a ? Number(a.steps) : 0) ? d : a), null);
+    const aEat = avgOf(rows, 'kcal_eaten'), aProt = avgOf(rows, 'protein_g'), aSleep = avgOf(rows, 'sleep_min');
+    const li = (k, v) => `<div class="rowb hl"><span class="muted" style="font-size:14px">${k}</span><span class="num" style="font-weight:600">${v}</span></div>`;
+    return `
+      <div class="card">${wCard}</div>
+      <div class="card">
+        <div class="rowb"><span class="muted">Run this month</span><span class="num hv">${fmt(monthKm, 1)} km</span></div>
+        <div class="hb" style="height:70px;grid-template-columns:repeat(${weeks.length},1fr)">${weekBars(wkKm, { min: rg, cls: (v) => (v >= rg ? 'l' : 'lt'), title: (v, i) => `Week of ${shortDate(weeks[i])}: ${fmt(v, 1)} km` })}</div>
+        <div class="hb-lb" style="grid-template-columns:repeat(${weeks.length},1fr)">${weeks.map((w, i) => `<span>Wk ${i + 1}</span>`).join('')}</div>
+        <p class="muted" style="margin-top:8px">${counted ? `Hit ${fmt(rg, rg % 1 ? 1 : 0)} km in ${hitN} of ${counted} week${counted > 1 ? 's' : ''}` : `Goal is ${fmt(rg, rg % 1 ? 1 : 0)} km per week`}</p>
+      </div>
+      <div class="card">
+        ${li('Total steps', fmt(sum(vals(rows, 'steps'))))}
+        ${li('Avg eaten', aEat !== null ? fmt(aEat) + ' kcal' : 'No data')}
+        ${li('Avg protein', aProt !== null ? fmt(aProt) + ' g' : 'No data')}
+        ${li('Avg sleep', aSleep !== null ? sleepTxt(aSleep) : 'No data')}
+        ${li('Best day', best ? `${fmt(best.steps)} steps, ${shortDate(best.day)}` : 'No data')}
+      </div>`;
   }
 
   let coachLoading = false;
@@ -522,6 +647,7 @@
     { k: 'goal_kg', icon: 'scale', label: 'Goal weight', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
     { k: 'goal_date', icon: 'calendar', label: 'Goal date', type: 'date' },
     { k: 'final_goal_kg', icon: 'flag', label: 'Final goal', unit: 'kg', type: 'number', mode: 'decimal', step: '0.1' },
+    { k: 'run_km_week', icon: 'route', label: 'Run km per week', unit: 'km', type: 'number', mode: 'decimal', step: '0.5' },
     { k: 'runs_per_week', icon: 'run', label: 'Runs per week', type: 'number', mode: 'numeric', step: '1', int: true },
   ];
   function longDay(ymd) { if (!ymd) return ''; const [y, m, d] = ymd.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; }
@@ -616,6 +742,8 @@
     if (a && a.dataset.act === 'settings') openSettings();
     if (a && a.dataset.act === 'log') openLogWeight();
     if (a && a.dataset.act === 'photo') openPhoto(a.dataset.id);
+    const vb = e.target.closest('[data-view]');
+    if (vb && vb.dataset.view !== view) { view = vb.dataset.view; renderHome(); }
     const nb = e.target.closest('.nav button');
     if (nb) setTab(nb.dataset.tab);
   });
@@ -640,8 +768,7 @@
       if (syncPending && document.visibilityState === 'visible') { syncPending = false; $('syncBtn').classList.remove('spinning'); reloadData(); }
     }, 3000);
   };
-  $('logWeightBtn').onclick = openLogWeight;
-  $('settingsBtn').onclick = openSettings;
+  $('goalBtn').onclick = openSettings;
   $('loginForm').onsubmit = async (e) => {
     e.preventDefault();
     $('loginErr').textContent = ''; $('loginBtn').disabled = true;
