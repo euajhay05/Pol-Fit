@@ -620,7 +620,7 @@
     if (nb) setTab(nb.dataset.tab);
   });
   let syncPending = false, refreshing = false;
-  $('syncBtn').onclick = async () => {
+  async function reloadData() {
     if (refreshing) return;
     refreshing = true;
     $('syncBtn').classList.add('spinning');
@@ -630,6 +630,15 @@
     if (left > 0) await new Promise((r) => setTimeout(r, left));
     $('syncBtn').classList.remove('spinning');
     refreshing = false;
+  }
+  $('syncBtn').onclick = () => {
+    if (refreshing || syncPending) return;
+    syncPending = true;
+    $('syncBtn').classList.add('spinning');
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Pol Fit Sync');
+    setTimeout(() => {
+      if (syncPending && document.visibilityState === 'visible') { syncPending = false; $('syncBtn').classList.remove('spinning'); reloadData(); }
+    }, 3000);
   };
   $('logWeightBtn').onclick = openLogWeight;
   $('settingsBtn').onclick = openSettings;
@@ -642,9 +651,14 @@
   };
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
-    if (syncPending) { await new Promise(r => setTimeout(r, 2000)); }
+    if (syncPending) {
+      syncPending = false;
+      await new Promise((r) => setTimeout(r, 2000));
+      $('syncBtn').classList.remove('spinning');
+      await reloadData();
+      return;
+    }
     if (token && await ensureSession()) { try { await loadAll(); renderAll(); loadCoach(); } catch { /* ignore */ } }
-    if (syncPending) { syncPending = false; $('syncBtn').innerHTML = '<i class="ti ti-refresh"></i>'; }
   });
 
   (async () => { if (await ensureSession()) showApp(); else showLogin(); })();

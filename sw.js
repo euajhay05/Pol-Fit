@@ -1,7 +1,7 @@
 /* Pol Fit service worker: network first for the app files, cached copy when offline.
    Supabase calls are cross origin and always go to the network. */
-const CACHE = 'pol-fit-v10';
-const SHELL = ['./', './index.html', './app.js?v=9', './manifest.json', './favicon.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'pol-fit-v11';
+const SHELL = ['./', './index.html', './app.js?v=10', './manifest.json', './favicon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
